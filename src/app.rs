@@ -240,12 +240,13 @@ impl App {
                 let tree = &view.tree;
                 let root = tree.node(ROOT);
                 ui.label(format!(
-                    "{} ({} on disk) · {} files · {} folders · scanned in {:.1?}",
+                    "{} ({} on disk) · {} files · {} folders · scanned in {:.1?}{}",
                     format::size(root.size),
                     format::size(root.allocated),
                     format::count(root.files),
                     format::count(root.dirs),
                     tree.elapsed,
+                    if tree.from_mft { " from the MFT" } else { "" },
                 ));
                 if tree.errors > 0 {
                     ui.colored_label(
@@ -259,7 +260,10 @@ impl App {
                     if self.can_elevate {
                         restart = ui
                             .button("🛡 Restart as administrator")
-                            .on_hover_text("Rescan this folder with administrator rights")
+                            .on_hover_text(
+                                "Rescan this folder with administrator rights.\n\
+                                 NTFS drives are then read from the MFT, which is much faster.",
+                            )
                             .clicked();
                     }
                 }

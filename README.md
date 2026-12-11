@@ -28,6 +28,9 @@ Heftmap is one of the open-source desktop apps from [Pierruno](https://pierruno.
 
 - **Parallel scan.** Any folder or drive, with live progress (files, folders, bytes, current path)
   and Cancel; a cancelled rescan keeps the previous results.
+- **MFT scan on NTFS.** Run as administrator on Windows and NTFS drives are read straight from the
+  Master File Table, as [WizTree](https://diskanalyzer.com/) does, instead of listing every folder.
+  The status bar then says *scanned in … from the MFT*.
 - **Folder tree sorted by size.** Columns for size, allocated size on disk, a % of parent bar,
   recursive file and folder counts and the newest change anywhere below. Sort by any column, hide
   files, and navigate with the keyboard (arrows, ←/→ collapse/expand, Home/End, PageUp/PageDown).
@@ -52,6 +55,7 @@ Heftmap is one of the open-source desktop apps from [Pierruno](https://pierruno.
 | Allocated size on disk | ✓ | ✓ | ✓ |
 | Drives menu | drive letters | `/` and home | `/` and home |
 | Restart as administrator | ✓ | | |
+| MFT scan (NTFS, as administrator) | ✓ | | |
 | Scan stays on one file system | | ✓ | ✓ |
 
 ## Build and run
@@ -135,6 +139,10 @@ started from.
   mounts, …).
 - Elevated scans on Windows enable the backup privilege, so folders that deny even administrators
   (such as `System Volume Information`) are listed too.
+- MFT scans count the same way: the logical and allocated size of each file's main data stream
+  (plus the compressed data of CompactOS/WOF files), hard links once per link, no symlinks, junctions
+  or NTFS metadata files (`$MFT`, `$LogFile`, …). If the volume can't be opened or its MFT can't
+  be parsed, Heftmap falls back to listing folders.
 
 ## Development
 
@@ -142,6 +150,9 @@ started from.
 cargo clippy --all-targets -- -D warnings
 cargo test
 ```
+
+On Windows, `cargo test -- --ignored` from an elevated terminal also checks that an MFT scan
+matches a directory scan.
 
 The window and `.exe` icons are generated from `assets/logo.png`: `assets/icon.png` (256 px) is
 embedded as the window icon, and `build.rs` embeds `assets/icon.ico` into the Windows executable.

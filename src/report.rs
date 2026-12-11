@@ -43,13 +43,14 @@ pub fn run(args: &[String]) -> ExitCode {
 
     let r = tree.node(ROOT);
     println!(
-        "{}  {} ({} on disk)  ({} files, {} folders)  scanned in {:.2?}{}",
+        "{}  {} ({} on disk)  ({} files, {} folders)  scanned in {:.2?}{}{}",
         tree.root_path.display(),
         format::size(r.size),
         format::size(r.allocated),
         format::count(r.files),
         format::count(r.dirs),
         tree.elapsed,
+        if tree.from_mft { " from the MFT" } else { "" },
         match tree.errors {
             0 => String::new(),
             n => format!(", {} unreadable", format::count(n)),

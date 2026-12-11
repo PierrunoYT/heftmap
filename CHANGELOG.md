@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- MFT scan on Windows ([#1](https://github.com/PierrunoYT/heftmap/issues/1)): when run as
+  administrator, folders on NTFS drives are read directly from the volume's Master File Table,
+  like WizTree, instead of listing every directory. Sizes match a directory scan; the status bar
+  and `--report` say *from the MFT*. Without administrator rights, or on other file systems,
+  scans list folders as before.
+
 ## [0.1.0] - 2026-11-17
 
 ### Added

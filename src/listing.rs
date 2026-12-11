@@ -38,8 +38,6 @@ pub fn list_dir(dir: &Path, _same_fs: Option<u64>, mut f: impl FnMut(Item)) -> i
 
     /// Reparse tags with this bit redirect to another name: symlinks, junctions, mount points.
     const NAME_SURROGATE: u32 = 0x2000_0000;
-    /// 100 ns intervals between 1601-01-01 and 1970-01-01.
-    const EPOCH_DIFF_SECS: i64 = 11_644_473_600;
 
     struct Handle(windows_sys::Win32::Foundation::HANDLE);
     impl Drop for Handle {
@@ -113,7 +111,7 @@ pub fn list_dir(dir: &Path, _same_fs: Option<u64>, mut f: impl FnMut(Item)) -> i
                     kind,
                     size: if is_dir { 0 } else { info.EndOfFile.max(0) as u64 },
                     allocated: if is_dir { 0 } else { info.AllocationSize.max(0) as u64 },
-                    mtime: info.LastWriteTime / 10_000_000 - EPOCH_DIFF_SECS,
+                    mtime: filetime_to_unix(info.LastWriteTime),
                 });
             }
 
@@ -123,6 +121,13 @@ pub fn list_dir(dir: &Path, _same_fs: Option<u64>, mut f: impl FnMut(Item)) -> i
             offset += info.NextEntryOffset as usize;
         }
     }
+}
+
+/// Unix seconds of a Windows FILETIME (100 ns intervals since 1601-01-01).
+#[cfg(windows)]
+pub fn filetime_to_unix(filetime: i64) -> i64 {
+    const EPOCH_DIFF_SECS: i64 = 11_644_473_600;
+    filetime / 10_000_000 - EPOCH_DIFF_SECS
 }
 
 /// `\\?\` form of an absolute path, so paths beyond MAX_PATH work.

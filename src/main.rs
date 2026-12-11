@@ -5,6 +5,8 @@ mod app;
 mod elevation;
 mod format;
 mod listing;
+#[cfg(windows)]
+mod mft;
 mod report;
 mod scan;
 mod tree;

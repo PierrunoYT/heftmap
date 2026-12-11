@@ -2,6 +2,7 @@
 //!
 //! Directories are walked concurrently with rayon into an owned intermediate tree,
 //! which is then flattened into a [`Tree`] with aggregated sizes, sorted by size.
+//! On Windows, NTFS volumes are read from the MFT instead when that is possible.
 
 use std::fs;
 use std::io;
@@ -40,16 +41,24 @@ impl Progress {
         self.current.lock().map(|s| s.clone()).unwrap_or_default()
     }
 
-    fn set_current(&self, path: &Path) {
+    pub(crate) fn set_current(&self, text: &str) {
         // Best effort: never make workers wait on the UI's read.
         if let Ok(mut current) = self.current.try_lock() {
             current.clear();
-            current.push_str(&path.to_string_lossy());
+            current.push_str(text);
         }
     }
 
-    fn error(&self) {
+    pub(crate) fn error(&self) {
         self.errors.fetch_add(1, Relaxed);
+    }
+
+    /// Zeroes the counters, for starting over with another scan method.
+    #[cfg(windows)]
+    fn reset_counts(&self) {
+        for counter in [&self.files, &self.dirs, &self.bytes, &self.errors] {
+            counter.store(0, Relaxed);
+        }
     }
 }
 
@@ -99,7 +108,20 @@ struct Walker<'a> {
 ///
 /// Symlinks and junctions are not followed and contribute nothing, so no data is
 /// counted twice through them. Unreadable directories are kept with `error` set.
+///
+/// On Windows, a folder on an NTFS volume is read from the volume's MFT when the volume
+/// can be opened (administrator rights); otherwise, or if that fails, directories are walked.
 pub fn scan(root: &Path, progress: &Progress) -> io::Result<Option<Tree>> {
+    #[cfg(windows)]
+    match crate::mft::scan(root, progress, Instant::now()) {
+        Ok(tree) => return Ok(tree),
+        Err(_) => progress.reset_counts(),
+    }
+    walk(root, progress)
+}
+
+/// [`scan`] by listing every directory.
+pub(crate) fn walk(root: &Path, progress: &Progress) -> io::Result<Option<Tree>> {
     let started = Instant::now();
     // No effect unless elevated; then protected folders become listable.
     crate::elevation::enable_backup_privilege();
@@ -157,7 +179,7 @@ impl Walker<'_> {
             return done(names, files, Vec::new(), false);
         }
         p.dirs.fetch_add(1, Relaxed);
-        p.set_current(path);
+        p.set_current(&path.to_string_lossy());
 
         let mut subdirs: Vec<(PathBuf, String, i64)> = Vec::new();
         let mut bytes = 0;

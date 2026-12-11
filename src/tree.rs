@@ -84,6 +84,8 @@ pub struct Tree {
     /// Directories or entries that could not be read.
     pub errors: u64,
     pub elapsed: Duration,
+    /// Read from the NTFS master file table rather than by listing directories.
+    pub from_mft: bool,
 }
 
 impl Tree {
@@ -322,6 +324,7 @@ impl TreeBuilder {
             root_path,
             errors,
             elapsed,
+            from_mft: false,
         };
         for id in 0..tree.nodes.len() as NodeId {
             if tree.node(id).child_count > 1 {
