@@ -26,6 +26,16 @@ windows-sys = { version = "0.61", features = [
 [build-dependencies]
 winresource = "0.1"
 
+[package.metadata.packager]
+product-name = "Heftmap"
+identifier = "com.pierruno.heftmap"
+publisher = "Pierruno"
+before-packaging-command = "cargo build --release --locked"
+out-dir = "target/installer"
+binaries = [{ path = "heftmap", main = true }]
+icons = ["assets/icon.ico", "assets/icon.png"]
+formats = ["nsis"]
+
 [profile.release]
 lto = "thin"
 codegen-units = 1

@@ -69,6 +69,10 @@ cargo build --release
 .\target\release\heftmap.exe
 ```
 
+To build an installer, install [cargo-packager](https://github.com/crabnebula-dev/cargo-packager)
+(`cargo install cargo-packager --locked`) and run `cargo packager --release`. It writes a per-user
+NSIS setup to `target\installer\heftmap_<version>_x64-setup.exe`.
+
 **Linux (Debian/Ubuntu)**
 
 ```sh
