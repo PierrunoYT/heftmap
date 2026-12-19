@@ -162,14 +162,18 @@ pub fn list_dir(dir: &Path, same_fs: Option<u64>, mut f: impl FnMut(Item)) -> io
 
     let mut partial = false;
     for entry in std::fs::read_dir(dir)? {
-        let Ok((entry, file_type, meta)) = entry.and_then(|e| Ok((e.file_type()?, e.metadata()?)).map(|(t, m)| (e, t, m)))
-        else {
+        let Ok((entry, file_type)) = entry.and_then(|e| e.file_type().map(|t| (e, t))) else {
             partial = true;
             continue;
         };
+        // Symlinks are skipped before any metadata is read.
         if file_type.is_symlink() {
             continue;
         }
+        let Ok(meta) = entry.metadata() else {
+            partial = true;
+            continue;
+        };
         let name = entry.file_name();
         let name = name.to_string_lossy();
         let mtime = crate::tree::unix_secs(meta.modified().ok());
@@ -180,7 +184,8 @@ pub fn list_dir(dir: &Path, same_fs: Option<u64>, mut f: impl FnMut(Item)) -> io
             f(Item { name: &name, kind: Kind::Dir(entry.path()), size: 0, allocated: 0, mtime });
         } else {
             // st_blocks is always in 512-byte units.
-            f(Item { name: &name, kind: Kind::File, size: meta.len(), allocated: meta.blocks() * 512, mtime });
+            let allocated = meta.blocks().saturating_mul(512);
+            f(Item { name: &name, kind: Kind::File, size: meta.len(), allocated, mtime });
         }
     }
     Ok(partial)

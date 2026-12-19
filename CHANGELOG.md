@@ -29,6 +29,8 @@ All notable changes to this project are documented here. The format follows
   highlights its folder in the tree table.
 - A declined or failed *Restart as administrator* reports the real Windows error (such as "The
   operation was canceled by the user") instead of "os error 0".
+- Linux and macOS: symlinks are skipped before their metadata is read (one system call less per
+  symlink), and a corrupt block count can no longer overflow the allocated size.
 
 ## [0.1.0] - 2026-11-17
 
