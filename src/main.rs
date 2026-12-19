@@ -21,6 +21,7 @@ Heftmap - disk usage analyzer
 Usage:
   heftmap [PATH]                                     open the GUI (and scan PATH)
   heftmap --report PATH [--depth N] [--top N]        print a size-sorted tree
+  heftmap --help | --version
 
 Options:
   --depth N   levels to print below PATH (default 2)
@@ -37,6 +38,16 @@ fn main() -> ExitCode {
             attach_console();
             println!("{USAGE}");
             ExitCode::SUCCESS
+        }
+        Some("-V" | "--version") => {
+            attach_console();
+            println!("heftmap {}", env!("CARGO_PKG_VERSION"));
+            ExitCode::SUCCESS
+        }
+        Some(flag) if flag.starts_with('-') => {
+            attach_console();
+            eprintln!("error: unknown option: {flag}\n\n{USAGE}");
+            ExitCode::from(2)
         }
         _ if args.len() > 1 => {
             attach_console();

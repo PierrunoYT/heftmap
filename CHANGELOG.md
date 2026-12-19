@@ -33,6 +33,8 @@ All notable changes to this project are documented here. The format follows
   symlink), and a corrupt block count can no longer overflow the allocated size.
 - Windows: network paths (`\\server\share`) and elevated relaunch arguments containing invalid
   UTF-16 are passed on unchanged instead of being corrupted.
+- `heftmap --foo` reports an unknown option instead of opening the GUI on a folder named `--foo`;
+  `--version` prints the version; `heftmap --report --help` prints the help.
 
 ## [0.1.0] - 2026-11-17
 

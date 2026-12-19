@@ -110,6 +110,7 @@ heftmap                                            # open the GUI
 heftmap D:\                                        # open the GUI and scan D:\
 heftmap --report D:\Projects --depth 3 --top 15    # print a size-sorted tree
 heftmap --help
+heftmap --version
 ```
 
 `--depth` sets the levels printed below the path (default 2), `--top` the largest entries per folder

@@ -15,6 +15,10 @@ pub fn run(args: &[String]) -> ExitCode {
     while let Some(arg) = it.next() {
         let number = |v: Option<&String>| v.and_then(|v| v.parse().ok());
         match arg.as_str() {
+            "-h" | "--help" => {
+                println!("{}", crate::USAGE);
+                return ExitCode::SUCCESS;
+            }
             "--depth" => match number(it.next()) {
                 Some(n) => depth = n,
                 None => return usage_error("--depth needs a number"),
@@ -23,7 +27,7 @@ pub fn run(args: &[String]) -> ExitCode {
                 Some(n) => top = n,
                 None => return usage_error("--top needs a number"),
             },
-            p if path.is_none() && !p.starts_with("--") => path = Some(PathBuf::from(p)),
+            p if path.is_none() && !p.starts_with('-') => path = Some(PathBuf::from(p)),
             other => return usage_error(&format!("unexpected argument: {other}")),
         }
     }
