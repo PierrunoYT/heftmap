@@ -13,6 +13,15 @@ All notable changes to this project are documented here. The format follows
   like WizTree, instead of listing every directory. Sizes match a directory scan; the status bar
   and `--report` say *from the MFT*. Without administrator rights, or on other file systems,
   scans list folders as before.
+- Windows installer: `cargo packager --release` builds a per-user NSIS setup in
+  `target\installer`.
+
+### Fixed
+
+- MFT scan: a scan root that is not a folder falls back to listing at once instead of first
+  reading the whole volume's MFT.
+- MFT scan: a corrupt `$MFT` run list is reported as unreadable (and the scan falls back to
+  listing folders) instead of overflowing.
 
 ## [0.1.0] - 2026-11-17
 
