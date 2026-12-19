@@ -146,9 +146,11 @@ fn verbatim(path: &Path) -> PathBuf {
                 PathBuf::from(s)
             }
             Prefix::UNC(..) => {
-                let mut s = std::ffi::OsString::from(r"\\?\UNC");
-                s.push(&path.as_os_str().to_string_lossy()[1..]);
-                PathBuf::from(s)
+                use std::os::windows::ffi::{OsStrExt, OsStringExt};
+                // `\\server\share\…` becomes `\\?\UNC\server\share\…`; UTF-16 units are kept as-is.
+                let wide: Vec<u16> =
+                    r"\\?\UNC".encode_utf16().chain(path.as_os_str().encode_wide().skip(1)).collect();
+                PathBuf::from(std::ffi::OsString::from_wide(&wide))
             }
             _ => path.to_path_buf(), // already verbatim or a device path
         },

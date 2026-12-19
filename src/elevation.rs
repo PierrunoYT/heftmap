@@ -6,7 +6,7 @@
 mod imp {
     use std::ffi::OsStr;
     use std::io;
-    use std::os::windows::ffi::OsStrExt;
+    use std::os::windows::ffi::{OsStrExt, OsStringExt};
 
     use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, LUID};
     use windows_sys::Win32::Security::{
@@ -101,44 +101,49 @@ mod imp {
         if unsafe { ShellExecuteExW(&mut info) } != 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
     }
 
-    /// Quotes one argument for the MSVC command-line parser.
+    /// Quotes one argument for the MSVC command-line parser. Works on UTF-16 units, so paths
+    /// with unpaired surrogates pass through unchanged.
     fn quote(arg: &OsStr) -> std::ffi::OsString {
-        let s = arg.to_string_lossy();
-        let mut out = String::from("\"");
+        const BACKSLASH: u16 = b'\\' as u16;
+        const QUOTE: u16 = b'"' as u16;
+        let mut out = vec![QUOTE];
         let mut backslashes = 0;
-        for c in s.chars() {
+        for c in arg.encode_wide() {
             match c {
-                '\\' => backslashes += 1,
-                '"' => {
-                    out.extend(std::iter::repeat_n('\\', backslashes * 2 + 1));
-                    out.push('"');
+                BACKSLASH => backslashes += 1,
+                QUOTE => {
+                    out.extend(std::iter::repeat_n(BACKSLASH, backslashes * 2 + 1));
+                    out.push(QUOTE);
                     backslashes = 0;
-                    continue;
                 }
-                _ => {}
-            }
-            if c != '\\' {
-                out.extend(std::iter::repeat_n('\\', backslashes));
-                backslashes = 0;
-                out.push(c);
+                _ => {
+                    out.extend(std::iter::repeat_n(BACKSLASH, backslashes));
+                    backslashes = 0;
+                    out.push(c);
+                }
             }
         }
         // Backslashes before the closing quote must be doubled.
-        out.extend(std::iter::repeat_n('\\', backslashes * 2));
-        out.push('"');
-        out.into()
+        out.extend(std::iter::repeat_n(BACKSLASH, backslashes * 2));
+        out.push(QUOTE);
+        std::ffi::OsString::from_wide(&out)
     }
 
     #[cfg(test)]
     mod tests {
         use super::quote;
-        use std::ffi::OsStr;
+        use std::ffi::{OsStr, OsString};
+        use std::os::windows::ffi::{OsStrExt, OsStringExt};
 
         #[test]
         fn quotes_like_msvc_expects() {
             assert_eq!(quote(OsStr::new(r"C:\")), r#""C:\\""#);
             assert_eq!(quote(OsStr::new(r"C:\Program Files")), r#""C:\Program Files""#);
             assert_eq!(quote(OsStr::new(r#"a"b"#)), r#""a\"b""#);
+            // An unpaired surrogate survives quoting.
+            let lone = OsString::from_wide(&[b'a' as u16, 0xD800]);
+            let quoted: Vec<u16> = quote(&lone).encode_wide().collect();
+            assert_eq!(quoted, [b'"' as u16, b'a' as u16, 0xD800, b'"' as u16]);
         }
     }
 }
