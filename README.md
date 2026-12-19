@@ -30,7 +30,9 @@ Heftmap is one of the open-source desktop apps from [Pierruno](https://pierruno.
   and Cancel; a cancelled rescan keeps the previous results.
 - **MFT scan on NTFS.** Run as administrator on Windows and NTFS drives are read straight from the
   Master File Table, as [WizTree](https://diskanalyzer.com/) does, instead of listing every folder.
-  The status bar then says *scanned in … from the MFT*.
+  The status bar then says *scanned in … from the MFT*. The whole volume's MFT is read even for a
+  small subfolder, so scanning a drive root or a large tree is much faster, while a tiny folder on
+  a big drive takes about as long (and as much memory) as the whole drive.
 - **Folder tree sorted by size.** Columns for size, allocated size on disk, a % of parent bar,
   recursive file and folder counts and the newest change anywhere below. Sort by any column, hide
   files, and navigate with the keyboard (arrows, ←/→ collapse/expand, Home/End, PageUp/PageDown).

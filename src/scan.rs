@@ -111,6 +111,8 @@ struct Walker<'a> {
 ///
 /// On Windows, a folder on an NTFS volume is read from the volume's MFT when the volume
 /// can be opened (administrator rights); otherwise, or if that fails, directories are walked.
+/// The MFT path reads the whole volume's table whatever `root` is: a large win for drive roots
+/// and big trees, slower and with a higher memory peak than a walk for a tiny subfolder.
 pub fn scan(root: &Path, progress: &Progress) -> io::Result<Option<Tree>> {
     #[cfg(windows)]
     match crate::mft::scan(root, progress, Instant::now()) {
