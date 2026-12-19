@@ -507,8 +507,10 @@ fn tree_table(ui: &mut Ui, view: &mut View, show_files: bool, actions: &mut Vec<
     if view.rows_dirty {
         view.rebuild_rows(show_files);
     }
+    // Without files in the table, a selected file is shown through its folder's row.
+    let shown = if show_files { view.selected } else { view.tree.dir_of(view.selected) };
     let scroll_row = if std::mem::take(&mut view.scroll_to_selected) {
-        view.rows.iter().position(|&(id, _)| id == view.selected)
+        view.rows.iter().position(|&(id, _)| id == shown)
     } else {
         None
     };
@@ -549,7 +551,7 @@ fn tree_table(ui: &mut Ui, view: &mut View, show_files: bool, actions: &mut Vec<
             body.rows(ROW_HEIGHT, view.rows.len(), |mut row| {
                 let (id, depth) = view.rows[row.index()];
                 let node = tree.node(id);
-                row.set_selected(id == view.selected);
+                row.set_selected(id == shown);
 
                 row.col(|ui| {
                     ui.add_space(depth as f32 * INDENT);

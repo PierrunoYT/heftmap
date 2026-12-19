@@ -25,6 +25,8 @@ All notable changes to this project are documented here. The format follows
 - Files without a recorded modification time (no `$STANDARD_INFORMATION` in the MFT, or a zero
   timestamp from Windows) show no date instead of 1970 or 1601, and no longer replace an older
   pre-1970 date in a folder's *Last change* column.
+- Selecting a file in *Largest files* or the treemap while *Show files* is off now scrolls to and
+  highlights its folder in the tree table.
 
 ## [0.1.0] - 2026-11-17
 
