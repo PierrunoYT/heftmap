@@ -21,7 +21,7 @@ use windows_sys::Win32::Storage::FileSystem::{
 
 use crate::listing::filetime_to_unix;
 use crate::scan::Progress;
-use crate::tree::{Entry, NodeId, ROOT, Tree, TreeBuilder};
+use crate::tree::{Entry, NO_TIME, NodeId, ROOT, Tree, TreeBuilder};
 
 /// File references are a 48-bit record number plus a 16-bit sequence number.
 const RECORD_MASK: u64 = (1 << 48) - 1;
@@ -159,13 +159,20 @@ impl Geometry {
 }
 
 /// Per-record facts, indexed by record number.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy)]
 struct Rec {
     size: u64,
     allocated: u64,
+    /// [`NO_TIME`] until a `$STANDARD_INFORMATION` attribute is parsed.
     mtime: i64,
     seq: u16,
     flags: u8,
+}
+
+impl Default for Rec {
+    fn default() -> Self {
+        Self { size: 0, allocated: 0, mtime: NO_TIME, seq: 0, flags: 0 }
+    }
 }
 
 /// One name of a file in a directory; a hard-linked file has several.
@@ -598,6 +605,16 @@ fn i64_at(b: &[u8], off: usize) -> Option<i64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unset_times_stay_unknown() {
+        assert_eq!(Rec::default().mtime, NO_TIME);
+        assert_eq!(filetime_to_unix(0), NO_TIME);
+        // 1969-12-31 23:59:59 survives aggregation with an unset sibling.
+        let pre_1970 = filetime_to_unix(116_444_736_000_000_000 - 10_000_000);
+        assert_eq!(pre_1970, -1);
+        assert_eq!(pre_1970.max(Rec::default().mtime), -1);
+    }
 
     #[test]
     fn decodes_run_lists() {

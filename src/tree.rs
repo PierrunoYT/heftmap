@@ -12,7 +12,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 pub type NodeId = u32;
 pub const ROOT: NodeId = 0;
 const NO_PARENT: NodeId = NodeId::MAX;
-const NO_TIME: i64 = i64::MIN;
+/// `mtime` of an entry whose modification time is unknown.
+pub const NO_TIME: i64 = i64::MIN;
 
 pub struct Node {
     name_offset: u64,

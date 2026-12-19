@@ -124,9 +124,13 @@ pub fn list_dir(dir: &Path, _same_fs: Option<u64>, mut f: impl FnMut(Item)) -> i
 }
 
 /// Unix seconds of a Windows FILETIME (100 ns intervals since 1601-01-01).
+/// 0 means "not set" and maps to [`NO_TIME`](crate::tree::NO_TIME).
 #[cfg(windows)]
 pub fn filetime_to_unix(filetime: i64) -> i64 {
     const EPOCH_DIFF_SECS: i64 = 11_644_473_600;
+    if filetime == 0 {
+        return crate::tree::NO_TIME;
+    }
     filetime / 10_000_000 - EPOCH_DIFF_SECS
 }
 
