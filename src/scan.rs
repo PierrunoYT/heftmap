@@ -241,7 +241,7 @@ fn flatten(raw: RawDir, id: NodeId, builder: &mut TreeBuilder) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tree::ROOT;
+    use crate::tree::{ROOT, SortKey};
 
     #[test]
     fn aggregates_sizes_and_counts() {
@@ -255,7 +255,7 @@ mod tests {
         fs::write(root.join("a/b/two.txt"), vec![0u8; 1_000_000]).unwrap();
         fs::write(root.join("a/b/ünïcödé.txt"), vec![0u8; 1]).unwrap();
 
-        let tree = scan(&root, &Progress::default()).unwrap().unwrap();
+        let mut tree = scan(&root, &Progress::default()).unwrap().unwrap();
         fs::remove_dir_all(&root).unwrap();
 
         let r = tree.node(ROOT);
@@ -277,6 +277,14 @@ mod tests {
         assert_eq!((txt.bytes, txt.files), (tree.node(a).allocated, 3), "extensions are case-folded");
         let largest: Vec<&str> = stats.largest.iter().map(|&n| tree.name(n)).collect();
         assert_eq!(largest, ["two.txt", "one.TXT"]);
+
+        // By name, folders stay first in both directions.
+        let names =
+            |tree: &Tree| tree.children(ROOT).iter().map(|&c| tree.name(c).to_owned()).collect::<Vec<_>>();
+        tree.sort_children(ROOT, SortKey::Name, false);
+        assert_eq!(names(&tree), ["a", "empty", "top.bin"]);
+        tree.sort_children(ROOT, SortKey::Name, true);
+        assert_eq!(names(&tree), ["empty", "a", "top.bin"]);
     }
 
     #[test]

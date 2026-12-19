@@ -81,3 +81,4 @@ All notable changes to this project are documented here. The format follows
   manager* on Linux uses the scan's file/folder flag, so an unreachable network path no longer
   freezes the window.
 - Expanding a folder for the first time no longer re-sorts children the scan already sorted.
+- Sorting by *Name* Z→A keeps folders above files, as A→Z does.

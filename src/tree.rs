@@ -157,7 +157,7 @@ impl Tree {
         self.child_order[range].sort_unstable_by(|&a, &b| {
             let (x, y) = (&nodes[a as usize], &nodes[b as usize]);
             let ord = match key {
-                SortKey::Name => y.is_dir.cmp(&x.is_dir).then_with(|| cmp_name(name(a), name(b))),
+                SortKey::Name => cmp_name(name(a), name(b)),
                 SortKey::Size => x.size.cmp(&y.size),
                 SortKey::Allocated => x.allocated.cmp(&y.allocated),
                 SortKey::Files => x.files.cmp(&y.files),
@@ -165,6 +165,8 @@ impl Tree {
                 SortKey::Modified => x.mtime.cmp(&y.mtime),
             };
             let ord = if descending { ord.reverse() } else { ord };
+            // By name, folders come first in both directions.
+            let ord = if key == SortKey::Name { y.is_dir.cmp(&x.is_dir).then(ord) } else { ord };
             ord.then_with(|| cmp_name(name(a), name(b)))
         });
     }
