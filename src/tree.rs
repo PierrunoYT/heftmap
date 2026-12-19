@@ -172,50 +172,89 @@ impl Tree {
     }
 
     /// File-type breakdown and the `top_n` files using the most disk space below `id`.
-    /// Weighted by allocated size, so cloud-only placeholders do not dominate.
+    #[cfg(test)]
     pub fn subtree_stats(&self, id: NodeId, top_n: usize) -> SubtreeStats {
-        let mut by_ext: HashMap<String, (u64, u64)> = HashMap::new();
-        let mut heap: BinaryHeap<Reverse<(u64, NodeId)>> = BinaryHeap::with_capacity(top_n + 1);
-        let mut stack = vec![id];
-        while let Some(n) = stack.pop() {
-            let node = self.node(n);
+        let mut job = StatsJob::new(id, top_n);
+        loop {
+            if let Some(stats) = job.step(self, usize::MAX) {
+                return stats;
+            }
+        }
+    }
+}
+
+/// [`SubtreeStats`] computed in slices, so a huge subtree does not stall the UI for one frame.
+/// Weighted by allocated size, so cloud-only placeholders do not dominate.
+pub struct StatsJob {
+    root: NodeId,
+    top_n: usize,
+    stack: Vec<NodeId>,
+    by_ext: HashMap<String, (u64, u64)>,
+    heap: BinaryHeap<Reverse<(u64, NodeId)>>,
+}
+
+impl StatsJob {
+    pub fn new(root: NodeId, top_n: usize) -> Self {
+        Self {
+            root,
+            top_n,
+            stack: vec![root],
+            by_ext: HashMap::new(),
+            heap: BinaryHeap::with_capacity(top_n + 1),
+        }
+    }
+
+    pub fn root(&self) -> NodeId {
+        self.root
+    }
+
+    /// Visits at most `budget` nodes; returns the result once the whole subtree is done.
+    /// Node ids stay valid when the tree view re-sorts children, so `tree` may change in between.
+    pub fn step(&mut self, tree: &Tree, budget: usize) -> Option<SubtreeStats> {
+        for _ in 0..budget {
+            let Some(n) = self.stack.pop() else { break };
+            let node = tree.node(n);
             if node.is_dir {
-                stack.extend_from_slice(self.children(n));
+                self.stack.extend_from_slice(tree.children(n));
                 continue;
             }
-            let ext = self.extension(n).unwrap_or("");
+            let ext = tree.extension(n).unwrap_or("");
             // Avoid allocating for the common already-lower-case case.
             let entry = if ext.bytes().any(|b| b.is_ascii_uppercase()) {
-                by_ext.entry(ext.to_ascii_lowercase()).or_default()
-            } else if let Some(e) = by_ext.get_mut(ext) {
+                self.by_ext.entry(ext.to_ascii_lowercase()).or_default()
+            } else if let Some(e) = self.by_ext.get_mut(ext) {
                 e
             } else {
-                by_ext.entry(ext.to_owned()).or_default()
+                self.by_ext.entry(ext.to_owned()).or_default()
             };
             entry.0 += node.allocated;
             entry.1 += 1;
 
-            if top_n > 0 {
-                heap.push(Reverse((node.allocated, n)));
-                if heap.len() > top_n {
-                    heap.pop();
+            if self.top_n > 0 {
+                self.heap.push(Reverse((node.allocated, n)));
+                if self.heap.len() > self.top_n {
+                    self.heap.pop();
                 }
             }
         }
+        if !self.stack.is_empty() {
+            return None;
+        }
 
-        let mut extensions: Vec<ExtStat> = by_ext
+        let mut extensions: Vec<ExtStat> = std::mem::take(&mut self.by_ext)
             .into_iter()
             .map(|(ext, (bytes, files))| ExtStat { ext, bytes, files })
             .collect();
         extensions.sort_unstable_by(|a, b| b.bytes.cmp(&a.bytes).then_with(|| a.ext.cmp(&b.ext)));
 
-        let mut largest: Vec<(u64, NodeId)> = heap.into_iter().map(|Reverse(e)| e).collect();
+        let mut largest: Vec<(u64, NodeId)> =
+            std::mem::take(&mut self.heap).into_iter().map(|Reverse(e)| e).collect();
         largest.sort_unstable_by(|a, b| b.cmp(a));
 
-        SubtreeStats {
+        Some(SubtreeStats {
             extensions,
             largest: largest.into_iter().map(|(_, n)| n).collect(),
-        }
+        })
     }
 }
 

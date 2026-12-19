@@ -13,13 +13,17 @@ use egui_extras::{Column, TableBuilder, TableRow};
 
 use crate::format;
 use crate::scan::{self, Progress};
-use crate::tree::{INITIAL_SORT, NodeId, ROOT, SortKey, SubtreeStats, Tree};
+use crate::tree::{INITIAL_SORT, NodeId, ROOT, SortKey, StatsJob, SubtreeStats, Tree};
 use crate::treemap::Treemap;
 
 const ROW_HEIGHT: f32 = 20.0;
 const INDENT: f32 = 14.0;
 const LARGEST_FILES: usize = 250;
 const PAGE_ROWS: usize = 20;
+/// UI-thread time per frame for File types / Largest files of a large folder.
+const STATS_FRAME_BUDGET: Duration = Duration::from_millis(8);
+/// Nodes visited between clock checks.
+const STATS_STEP: usize = 20_000;
 
 pub fn run(initial: Option<PathBuf>) -> eframe::Result {
     let options = eframe::NativeOptions {
@@ -355,6 +359,8 @@ struct View {
     /// Directory shown by the side panel.
     focus: NodeId,
     stats: Option<(NodeId, SubtreeStats)>,
+    /// Computes `stats` for `focus` over several frames.
+    stats_job: Option<StatsJob>,
     treemap: Option<Treemap>,
 }
 
@@ -377,8 +383,30 @@ impl View {
             scroll_to_selected: false,
             focus: ROOT,
             stats: None,
+            stats_job: None,
             treemap: None,
         }
+    }
+
+    /// Advances File types / Largest files for `focus` within this frame's budget.
+    /// True once `stats` belongs to `focus`.
+    fn update_stats(&mut self) -> bool {
+        if self.stats.as_ref().is_some_and(|(f, _)| *f == self.focus) {
+            return true;
+        }
+        if self.stats_job.as_ref().is_none_or(|j| j.root() != self.focus) {
+            self.stats_job = Some(StatsJob::new(self.focus, LARGEST_FILES));
+        }
+        let Some(job) = &mut self.stats_job else { return false };
+        let started = Instant::now();
+        while started.elapsed() < STATS_FRAME_BUDGET {
+            if let Some(stats) = job.step(&self.tree, STATS_STEP) {
+                self.stats = Some((job.root(), stats));
+                self.stats_job = None;
+                return true;
+            }
+        }
+        false
     }
 
     fn rebuild_rows(&mut self, show_files: bool) {
@@ -715,8 +743,10 @@ fn side_panel(ui: &mut Ui, view: &mut View, tab: &mut SideTab, actions: &mut Vec
     });
     ui.separator();
 
-    if *tab != SideTab::Treemap && view.stats.as_ref().is_none_or(|(f, _)| *f != view.focus) {
-        view.stats = Some((view.focus, view.tree.subtree_stats(view.focus, LARGEST_FILES)));
+    if *tab != SideTab::Treemap && !view.update_stats() {
+        ui.ctx().request_repaint();
+        ui.centered_and_justified(|ui| ui.spinner());
+        return;
     }
     match tab {
         SideTab::Treemap => treemap_panel(ui, view, actions),

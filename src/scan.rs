@@ -241,7 +241,7 @@ fn flatten(raw: RawDir, id: NodeId, builder: &mut TreeBuilder) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tree::{ROOT, SortKey};
+    use crate::tree::{ROOT, SortKey, StatsJob};
 
     #[test]
     fn aggregates_sizes_and_counts() {
@@ -277,6 +277,19 @@ mod tests {
         assert_eq!((txt.bytes, txt.files), (tree.node(a).allocated, 3), "extensions are case-folded");
         let largest: Vec<&str> = stats.largest.iter().map(|&n| tree.name(n)).collect();
         assert_eq!(largest, ["two.txt", "one.TXT"]);
+
+        // One node per step gives the same result as a single pass.
+        let mut job = StatsJob::new(ROOT, 2);
+        let sliced = loop {
+            if let Some(s) = job.step(&tree, 1) {
+                break s;
+            }
+        };
+        assert_eq!(sliced.largest, stats.largest);
+        let exts = |s: &crate::tree::SubtreeStats| {
+            s.extensions.iter().map(|e| (e.ext.clone(), e.bytes, e.files)).collect::<Vec<_>>()
+        };
+        assert_eq!(exts(&sliced), exts(&stats));
 
         // By name, folders stay first in both directions.
         let names =

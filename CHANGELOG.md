@@ -82,3 +82,5 @@ All notable changes to this project are documented here. The format follows
   freezes the window.
 - Expanding a folder for the first time no longer re-sorts children the scan already sorted.
 - Sorting by *Name* Z→A keeps folders above files, as A→Z does.
+- *File types* and *Largest files* of a huge folder are counted a few milliseconds per frame,
+  with a spinner, instead of freezing the window until done.
