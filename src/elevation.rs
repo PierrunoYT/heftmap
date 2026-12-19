@@ -14,7 +14,7 @@ mod imp {
         SE_PRIVILEGE_ENABLED, TOKEN_ADJUST_PRIVILEGES, TOKEN_ELEVATION, TOKEN_PRIVILEGES, TOKEN_QUERY, TokenElevation,
     };
     use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
-    use windows_sys::Win32::UI::Shell::ShellExecuteW;
+    use windows_sys::Win32::UI::Shell::{SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, ShellExecuteExW};
     use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
     struct Token(HANDLE);
@@ -76,7 +76,7 @@ mod imp {
     }
 
     /// Starts this executable again through the UAC prompt with `args`.
-    /// Errors if the user declines the prompt.
+    /// Errors if the user declines the prompt (`ERROR_CANCELLED`).
     pub fn relaunch_elevated(args: &[&OsStr]) -> io::Result<()> {
         let exe = std::env::current_exe()?;
         let wide = |s: &OsStr| s.encode_wide().chain([0]).collect::<Vec<u16>>();
@@ -88,19 +88,17 @@ mod imp {
             params.push(quote(arg));
         }
         let (verb, file, params) = (wide(OsStr::new("runas")), wide(exe.as_os_str()), wide(&params));
-        // SAFETY: all strings are NUL-terminated and outlive the call; null window and directory are allowed.
-        let result = unsafe {
-            ShellExecuteW(
-                std::ptr::null_mut(),
-                verb.as_ptr(),
-                file.as_ptr(),
-                params.as_ptr(),
-                std::ptr::null(),
-                SW_SHOWNORMAL,
-            )
-        };
-        // Per the ShellExecute contract, values above 32 mean success.
-        if result as usize > 32 { Ok(()) } else { Err(io::Error::last_os_error()) }
+        // SAFETY: plain-data struct; all-zero is a valid value (null pointers and handles).
+        let mut info: SHELLEXECUTEINFOW = unsafe { std::mem::zeroed() };
+        info.cbSize = size_of::<SHELLEXECUTEINFOW>() as u32;
+        info.fMask = SEE_MASK_NOASYNC;
+        info.lpVerb = verb.as_ptr();
+        info.lpFile = file.as_ptr();
+        info.lpParameters = params.as_ptr();
+        info.nShow = SW_SHOWNORMAL;
+        // SAFETY: `info` is fully initialized with its own size; all strings are NUL-terminated and
+        // outlive the call. Unlike ShellExecuteW, failure reliably sets the last error.
+        if unsafe { ShellExecuteExW(&mut info) } != 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
     }
 
     /// Quotes one argument for the MSVC command-line parser.

@@ -27,6 +27,8 @@ All notable changes to this project are documented here. The format follows
   pre-1970 date in a folder's *Last change* column.
 - Selecting a file in *Largest files* or the treemap while *Show files* is off now scrolls to and
   highlights its folder in the tree table.
+- A declined or failed *Restart as administrator* reports the real Windows error (such as "The
+  operation was canceled by the user") instead of "os error 0".
 
 ## [0.1.0] - 2026-11-17
 
