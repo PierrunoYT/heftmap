@@ -77,3 +77,6 @@ All notable changes to this project are documented here. The format follows
 - Treemap labels are clipped to the visible panel as well as to their cell.
 - The *Drives* menu is read each time it opens, so USB sticks and drives mapped after launch show
   up.
+- *Browse…* no longer checks the typed folder on disk before opening the dialog, and *Open in file
+  manager* on Linux uses the scan's file/folder flag, so an unreachable network path no longer
+  freezes the window.

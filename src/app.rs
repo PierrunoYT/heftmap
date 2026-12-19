@@ -155,7 +155,7 @@ impl App {
                 Action::Toggle(id) => view.toggle(id),
                 Action::Sort(key) => view.set_sort(key),
                 Action::OpenInFileManager(id) => {
-                    if let Err(e) = open_in_file_manager(&view.tree.path(id)) {
+                    if let Err(e) = open_in_file_manager(&view.tree.path(id), view.tree.node(id).is_dir) {
                         self.message = Some(format!("Cannot open file manager: {e}"));
                     }
                 }
@@ -177,8 +177,10 @@ impl App {
 
             if ui.button("Browse…").clicked() {
                 let mut dialog = rfd::FileDialog::new();
-                let current = Path::new(self.path_input.trim());
-                if current.is_dir() {
+                // Not checked with is_dir(): an unreachable network path would stall the UI.
+                // The dialog ignores a starting folder that does not exist.
+                let current = self.path_input.trim();
+                if !current.is_empty() {
                     dialog = dialog.set_directory(current);
                 }
                 if let Some(dir) = dialog.pick_folder() {
@@ -878,7 +880,8 @@ fn drives() -> Vec<String> {
     }
 }
 
-fn open_in_file_manager(path: &Path) -> io::Result<()> {
+/// `is_dir` comes from the scan, so the UI thread never queries the file system here.
+fn open_in_file_manager(path: &Path, is_dir: bool) -> io::Result<()> {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -891,7 +894,9 @@ fn open_in_file_manager(path: &Path) -> io::Result<()> {
     std::process::Command::new("open").arg("-R").arg(path).spawn()?;
     #[cfg(all(unix, not(target_os = "macos")))]
     std::process::Command::new("xdg-open")
-        .arg(if path.is_dir() { path } else { path.parent().unwrap_or(path) })
+        .arg(if is_dir { path } else { path.parent().unwrap_or(path) })
         .spawn()?;
+    #[cfg(not(all(unix, not(target_os = "macos"))))]
+    let _ = is_dir;
     Ok(())
 }
