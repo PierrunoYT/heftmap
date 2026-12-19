@@ -15,8 +15,8 @@ use std::sync::atomic::Ordering::Relaxed;
 use std::time::Instant;
 
 use windows_sys::Win32::Storage::FileSystem::{
-    BY_HANDLE_FILE_INFORMATION, FILE_FLAG_BACKUP_SEMANTICS, FILE_READ_ATTRIBUTES, GetFileInformationByHandle,
-    GetFinalPathNameByHandleW, VOLUME_NAME_GUID,
+    BY_HANDLE_FILE_INFORMATION, FILE_ATTRIBUTE_DIRECTORY, FILE_FLAG_BACKUP_SEMANTICS, FILE_READ_ATTRIBUTES,
+    GetFileInformationByHandle, GetFinalPathNameByHandleW, VOLUME_NAME_GUID,
 };
 
 use crate::listing::filetime_to_unix;
@@ -72,13 +72,17 @@ pub fn scan(root: &Path, progress: &Progress, started: Instant) -> io::Result<Op
     Ok(Some(tree))
 }
 
-/// MFT record number of an open file and the serial number of its volume.
+/// MFT record number of an open directory and the serial number of its volume.
+/// Errors for a non-directory, before any of the MFT is read.
 fn file_id(file: &File) -> io::Result<(u64, u32)> {
     // SAFETY: plain-data struct; all-zero is a valid value.
     let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
     // SAFETY: the handle is open for the duration of the call; `info` is a valid out pointer.
     if unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut info) } == 0 {
         return Err(io::Error::last_os_error());
+    }
+    if info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY == 0 {
+        return Err(io::Error::other("scan root is not a directory"));
     }
     let index = (u64::from(info.nFileIndexHigh) << 32) | u64::from(info.nFileIndexLow);
     Ok((index & RECORD_MASK, info.dwVolumeSerialNumber))
