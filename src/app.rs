@@ -69,7 +69,6 @@ struct ScanJob {
 
 struct App {
     path_input: String,
-    drives: Vec<String>,
     show_files: bool,
     side_tab: SideTab,
     job: Option<ScanJob>,
@@ -85,7 +84,6 @@ impl App {
         ctx.all_styles_mut(|style| style.interaction.selectable_labels = false);
         let mut app = Self {
             path_input: String::new(),
-            drives: drives(),
             show_files: true,
             side_tab: SideTab::Treemap,
             job: None,
@@ -189,9 +187,10 @@ impl App {
                 }
             }
             ui.menu_button("Drives", |ui| {
-                for drive in &self.drives {
-                    if ui.button(drive).clicked() {
-                        self.path_input = drive.clone();
+                // Listed while the menu is open, so drives attached after launch show up.
+                for drive in drives() {
+                    if ui.button(&drive).clicked() {
+                        self.path_input = drive;
                         start = true;
                         ui.close();
                     }

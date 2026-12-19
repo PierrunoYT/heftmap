@@ -75,3 +75,5 @@ All notable changes to this project are documented here. The format follows
 - `heftmap --foo` reports an unknown option instead of opening the GUI on a folder named `--foo`;
   `--version` prints the version; `heftmap --report --help` prints the help.
 - Treemap labels are clipped to the visible panel as well as to their cell.
+- The *Drives* menu is read each time it opens, so USB sticks and drives mapped after launch show
+  up.
