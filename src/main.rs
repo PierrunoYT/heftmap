@@ -82,3 +82,24 @@ fn attach_console() {
         );
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::normalize_path;
+    use std::path::Path;
+
+    #[test]
+    fn normalizes_paths() {
+        let cwd = std::env::current_dir().unwrap();
+        assert_eq!(normalize_path(Path::new("some/dir")), cwd.join("some").join("dir"));
+        let absolute = cwd.join("x");
+        assert_eq!(normalize_path(&absolute), absolute);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn bare_drive_means_its_root() {
+        assert_eq!(normalize_path(Path::new("C:")), Path::new(r"C:\"));
+        assert_eq!(normalize_path(Path::new(r"D:\Data\..\x")), Path::new(r"D:\x"));
+    }
+}
