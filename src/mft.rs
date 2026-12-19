@@ -606,6 +606,221 @@ fn i64_at(b: &[u8], off: usize) -> Option<i64> {
 mod tests {
     use super::*;
 
+    fn put(buf: &mut [u8], off: usize, bytes: &[u8]) {
+        buf[off..off + bytes.len()].copy_from_slice(bytes);
+    }
+
+    fn utf16(s: &str) -> Vec<u8> {
+        s.encode_utf16().flat_map(u16::to_le_bytes).collect()
+    }
+
+    /// A 1 KiB FILE record with attributes in the layout `Mft::parse` reads (fixups not applied).
+    struct Record {
+        buf: Vec<u8>,
+        off: usize,
+    }
+
+    impl Record {
+        /// `flags`: 1 in use, 2 directory. `base`: base record of an extension record, else 0.
+        fn new(seq: u16, flags: u16, base: u64) -> Self {
+            let mut buf = vec![0u8; 1024];
+            put(&mut buf, 0, b"FILE");
+            put(&mut buf, 0x10, &seq.to_le_bytes());
+            put(&mut buf, 0x14, &0x38u16.to_le_bytes());
+            put(&mut buf, 0x16, &flags.to_le_bytes());
+            put(&mut buf, 0x20, &base.to_le_bytes());
+            Self { buf, off: 0x38 }
+        }
+
+        fn resident(mut self, kind: u32, name: &str, value: &[u8]) -> Self {
+            let name = utf16(name);
+            let value_off = (24 + name.len()).next_multiple_of(8);
+            let len = (value_off + value.len()).next_multiple_of(8);
+            let a = &mut self.buf[self.off..self.off + len];
+            put(a, 0, &kind.to_le_bytes());
+            put(a, 4, &(len as u32).to_le_bytes());
+            a[9] = (name.len() / 2) as u8;
+            put(a, 10, &24u16.to_le_bytes());
+            put(a, 16, &(value.len() as u32).to_le_bytes());
+            put(a, 20, &(value_off as u16).to_le_bytes());
+            put(a, 24, &name);
+            put(a, value_off, value);
+            self.off += len;
+            self
+        }
+
+        /// Non-resident `$DATA` extent starting at `vcn`. `compressed` is the compressed
+        /// (allocated) size that compressed or sparse streams carry at offset 64.
+        fn data(mut self, name: &str, vcn: u64, flags: u16, size: u64, allocated: u64, compressed: Option<u64>) -> Self {
+            let name = utf16(name);
+            let name_off = if compressed.is_some() { 72 } else { 64 };
+            let runs_off = (name_off + name.len()).next_multiple_of(8);
+            let len = runs_off + 8; // empty run list
+            let a = &mut self.buf[self.off..self.off + len];
+            put(a, 0, &ATTR_DATA.to_le_bytes());
+            put(a, 4, &(len as u32).to_le_bytes());
+            a[8] = 1;
+            a[9] = (name.len() / 2) as u8;
+            put(a, 10, &(name_off as u16).to_le_bytes());
+            put(a, 12, &flags.to_le_bytes());
+            put(a, 16, &vcn.to_le_bytes());
+            put(a, 32, &(runs_off as u16).to_le_bytes());
+            put(a, 40, &allocated.to_le_bytes());
+            put(a, 48, &size.to_le_bytes());
+            if let Some(c) = compressed {
+                put(a, 64, &c.to_le_bytes());
+            }
+            put(a, name_off, &name);
+            self.off += len;
+            self
+        }
+
+        fn name(self, parent: u64, parent_seq: u16, name: &str, namespace: u8) -> Self {
+            let units = utf16(name);
+            let mut v = vec![0u8; 66 + units.len()];
+            put(&mut v, 0, &(parent | (u64::from(parent_seq) << 48)).to_le_bytes());
+            v[64] = (units.len() / 2) as u8;
+            v[65] = namespace;
+            put(&mut v, 66, &units);
+            self.resident(ATTR_FILE_NAME, "", &v)
+        }
+
+        fn mtime(self, unix: i64) -> Self {
+            let mut v = vec![0u8; 48];
+            put(&mut v, 8, &((unix + 11_644_473_600) * 10_000_000).to_le_bytes());
+            self.resident(ATTR_STANDARD_INFORMATION, "", &v)
+        }
+
+        fn reparse(self, tag: u32) -> Self {
+            self.resident(ATTR_REPARSE_POINT, "", &tag.to_le_bytes())
+        }
+
+        fn finish(mut self) -> Vec<u8> {
+            put(&mut self.buf, self.off, &ATTR_END.to_le_bytes());
+            let used = (self.off + 8) as u32;
+            put(&mut self.buf, 0x18, &used.to_le_bytes());
+            self.buf
+        }
+    }
+
+    const ROOT_REC: u64 = 5;
+    const WIN32: u8 = 1;
+    const FILE: u16 = 1;
+    const DIRECTORY: u16 = 3;
+
+    /// A small volume covering every parse and build case; returns the MFT and its counts.
+    fn volume() -> (Mft, Counts) {
+        let records: Vec<(usize, Vec<u8>)> = vec![
+            (5, Record::new(5, DIRECTORY, 0).name(ROOT_REC, 5, ".", WIN32).finish()),
+            // Resident data: inside the record, nothing allocated.
+            (16, Record::new(1, FILE, 0).mtime(1_000_000).name(ROOT_REC, 5, "small.txt", WIN32)
+                .resident(ATTR_DATA, "", &[7; 100]).finish()),
+            (17, Record::new(1, FILE, 0).name(ROOT_REC, 5, "big.bin", WIN32)
+                .data("", 0, 0, 10_000, 12_288, None).finish()),
+            // Compressed: allocated is the compressed size, not the allocated length.
+            (18, Record::new(1, FILE, 0).name(ROOT_REC, 5, "comp.bin", WIN32)
+                .data("", 0, 0x0001, 50_000, 65_536, Some(4_096)).finish()),
+            // WOF (CompactOS): sparse unnamed stream plus the named compressed stream; other
+            // named streams do not count.
+            (19, Record::new(1, FILE, 0).name(ROOT_REC, 5, "wof.dll", WIN32)
+                .data("", 0, 0x8000, 30_000, 32_768, Some(0))
+                .data(WOF_STREAM, 0, 0, 8_000, 8_192, None)
+                .data("Zone.Identifier", 0, 0, 100, 4_096, None).finish()),
+            // Data in an extension record belongs to its base record; later extents carry no sizes.
+            (20, Record::new(1, FILE, 0).name(ROOT_REC, 5, "ext.bin", WIN32).finish()),
+            (21, Record::new(1, FILE, 20)
+                .data("", 0, 0, 7_000, 8_192, None)
+                .data("", 2, 0, 999, 999, None).finish()),
+            (22, Record::new(1, DIRECTORY, 0).name(ROOT_REC, 5, "sub", WIN32).finish()),
+            // Hard link: one name per folder, counted once per link; the 8.3 alias is not a link.
+            (23, Record::new(1, FILE, 0)
+                .name(ROOT_REC, 5, "linked.txt", WIN32)
+                .name(ROOT_REC, 5, "LINKED~1.TXT", NAMESPACE_DOS)
+                .name(22, 1, "alias.txt", WIN32)
+                .resident(ATTR_DATA, "", &[1; 10]).finish()),
+            // Name-surrogate reparse point (junction): skipped.
+            (24, Record::new(1, DIRECTORY, 0).name(ROOT_REC, 5, "junction", WIN32).reparse(0xA000_0003).finish()),
+            // Cloud placeholder: a reparse point too, but kept, with nothing allocated.
+            (25, Record::new(1, FILE, 0).name(ROOT_REC, 5, "cloud.txt", WIN32).reparse(0x9000_001A)
+                .data("", 0, 0x8000, 1_000_000, 1_048_576, Some(0)).finish()),
+            // Name written when the parent record had another sequence number: stale.
+            (26, Record::new(1, FILE, 0).name(22, 7, "stale.txt", WIN32).finish()),
+            // Directory cycle: loop/inner/again points back to loop.
+            (27, Record::new(1, DIRECTORY, 0).name(22, 1, "loop", WIN32).name(28, 1, "again", WIN32).finish()),
+            (28, Record::new(1, DIRECTORY, 0).name(27, 1, "inner", WIN32).finish()),
+            // Deleted: not in use.
+            (29, Record::new(1, 0, 0).name(ROOT_REC, 5, "gone.txt", WIN32).finish()),
+        ];
+        let mut mft = Mft { recs: vec![Rec::default(); 32], links: Vec::new(), names: String::new() };
+        let mut counts = Counts::default();
+        for (index, rec) in &records {
+            mft.parse(*index, rec, &mut counts).unwrap();
+        }
+        (mft, counts)
+    }
+
+    fn child(tree: &Tree, id: NodeId, name: &str) -> NodeId {
+        *tree.children(id).iter().find(|&&c| tree.name(c) == name).unwrap_or_else(|| panic!("no {name}"))
+    }
+
+    fn names(tree: &Tree, id: NodeId) -> Vec<&str> {
+        let mut names: Vec<&str> = tree.children(id).iter().map(|&c| tree.name(c)).collect();
+        names.sort_unstable();
+        names
+    }
+
+    #[test]
+    fn parses_data_streams() {
+        let (mft, counts) = volume();
+        let sizes = |i: usize| (mft.recs[i].size, mft.recs[i].allocated);
+        assert_eq!(sizes(16), (100, 0), "resident");
+        assert_eq!(sizes(17), (10_000, 12_288), "non-resident");
+        assert_eq!(sizes(18), (50_000, 4_096), "compressed");
+        assert_eq!(sizes(19), (30_000, 8_192), "WOF");
+        assert_eq!(sizes(20), (7_000, 8_192), "extension record");
+        assert_eq!(sizes(25), (1_000_000, 0), "cloud placeholder");
+        assert_eq!(mft.recs[16].mtime, 1_000_000);
+        assert_eq!(mft.recs[17].mtime, NO_TIME, "no $STANDARD_INFORMATION");
+        assert_eq!(mft.recs[29].flags & IN_USE, 0, "deleted");
+        // Base records only: 5, 22, 24, 27, 28 are folders; the extension record is not counted.
+        assert_eq!((counts.files, counts.dirs), (8, 5));
+    }
+
+    #[test]
+    fn builds_tree_from_links() {
+        let (mft, _) = volume();
+        let tree = mft.build(5, r"C:\", Path::new(r"C:\"), 0, Instant::now()).unwrap();
+
+        let files = ["big.bin", "cloud.txt", "comp.bin", "ext.bin", "linked.txt", "small.txt", "sub", "wof.dll"];
+        assert_eq!(names(&tree, ROOT), files, "no junction, deleted file, 8.3 alias or self link");
+        let sub = child(&tree, ROOT, "sub");
+        assert_eq!(names(&tree, sub), ["alias.txt", "loop"], "stale name skipped");
+        let inner = child(&tree, child(&tree, sub, "loop"), "inner");
+        let again = child(&tree, inner, "again");
+        assert!(tree.node(again).is_dir && tree.children(again).is_empty(), "cycle not followed");
+
+        let root = tree.node(ROOT);
+        assert_eq!(root.size, 100 + 10_000 + 50_000 + 30_000 + 7_000 + 10 + 10 + 1_000_000);
+        assert_eq!(root.allocated, 12_288 + 4_096 + 8_192 + 8_192);
+        assert_eq!((root.files, root.dirs), (8, 4));
+        assert!(tree.node(child(&tree, ROOT, "small.txt")).modified().is_some());
+    }
+
+    #[test]
+    fn rejects_bad_roots_and_records() {
+        let build = |root| volume().0.build(root, "x", Path::new("x"), 0, Instant::now());
+        assert!(build(16).is_err(), "a file");
+        assert!(build(29).is_err(), "a deleted record");
+        assert!(build(1_000).is_err(), "past the end");
+
+        let mut mft = Mft { recs: vec![Rec::default(); 32], links: Vec::new(), names: String::new() };
+        let mut rec = Record::new(1, FILE, 0).name(ROOT_REC, 5, "a", WIN32).finish();
+        put(&mut rec, 0x38 + 4, &8u32.to_le_bytes()); // attribute shorter than its header
+        assert!(mft.parse(16, &rec, &mut Counts::default()).is_none());
+        let rec = Record::new(1, FILE, 99).finish();
+        assert!(mft.parse(16, &rec, &mut Counts::default()).is_none(), "base record out of range");
+    }
+
     #[test]
     fn unset_times_stay_unknown() {
         assert_eq!(Rec::default().mtime, NO_TIME);
