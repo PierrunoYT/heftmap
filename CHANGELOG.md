@@ -80,3 +80,4 @@ All notable changes to this project are documented here. The format follows
 - *Browse…* no longer checks the typed folder on disk before opening the dialog, and *Open in file
   manager* on Linux uses the scan's file/folder flag, so an unreachable network path no longer
   freezes the window.
+- Expanding a folder for the first time no longer re-sorts children the scan already sorted.

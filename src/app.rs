@@ -13,7 +13,7 @@ use egui_extras::{Column, TableBuilder, TableRow};
 
 use crate::format;
 use crate::scan::{self, Progress};
-use crate::tree::{NodeId, ROOT, SortKey, SubtreeStats, Tree};
+use crate::tree::{INITIAL_SORT, NodeId, ROOT, SortKey, SubtreeStats, Tree};
 use crate::treemap::Treemap;
 
 const ROW_HEIGHT: f32 = 20.0;
@@ -368,10 +368,11 @@ impl View {
             expanded,
             rows: Vec::new(),
             rows_dirty: true,
-            sort: SortKey::Allocated,
-            descending: true,
+            // The builder already sorted every directory this way: nothing to re-sort on expansion.
+            sort: INITIAL_SORT.0,
+            descending: INITIAL_SORT.1,
             sort_epoch: 1,
-            sorted_epoch: vec![0; n],
+            sorted_epoch: vec![1; n],
             selected: ROOT,
             scroll_to_selected: false,
             focus: ROOT,

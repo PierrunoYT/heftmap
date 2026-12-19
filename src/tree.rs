@@ -62,6 +62,9 @@ pub enum SortKey {
     Modified,
 }
 
+/// Order of every directory's children in a freshly built [`Tree`]: key and descending.
+pub const INITIAL_SORT: (SortKey, bool) = (SortKey::Allocated, true);
+
 pub struct ExtStat {
     pub ext: String,
     pub bytes: u64,
@@ -315,6 +318,7 @@ impl TreeBuilder {
         (node.size, node.allocated, node.files, node.dirs, node.mtime) = (size, allocated, files, dirs, mtime);
     }
 
+    /// Children come out sorted by [`INITIAL_SORT`].
     pub fn finish(mut self, root_path: PathBuf, errors: u64, elapsed: Duration) -> Tree {
         self.nodes.shrink_to_fit();
         self.names.shrink_to_fit();
@@ -329,7 +333,7 @@ impl TreeBuilder {
         };
         for id in 0..tree.nodes.len() as NodeId {
             if tree.node(id).child_count > 1 {
-                tree.sort_children(id, SortKey::Allocated, true);
+                tree.sort_children(id, INITIAL_SORT.0, INITIAL_SORT.1);
             }
         }
         tree
