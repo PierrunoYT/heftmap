@@ -206,7 +206,8 @@ impl Mft {
             return Err(invalid("record 0"));
         }
         let (data_size, runs) = mft_extents(first).ok_or_else(|| invalid("$MFT data"))?;
-        let mapped: u64 = runs.iter().map(|&(_, clusters)| clusters.saturating_mul(geo.cluster)).sum();
+        let mapped =
+            runs.iter().fold(0u64, |sum, &(_, clusters)| sum.saturating_add(clusters.saturating_mul(geo.cluster)));
         if mapped < data_size {
             // The rest is listed in an $ATTRIBUTE_LIST: extremely fragmented, rare.
             return Err(invalid("$MFT extents in an attribute list"));
@@ -224,7 +225,10 @@ impl Mft {
         for (lcn, clusters) in runs {
             let Some(lcn) = lcn else { return Err(invalid("sparse $MFT")) };
             let mut pos = lcn.checked_mul(geo.cluster).ok_or_else(|| invalid("extent"))?;
-            let end = pos.saturating_add(clusters * geo.cluster);
+            let end = clusters
+                .checked_mul(geo.cluster)
+                .and_then(|len| pos.checked_add(len))
+                .ok_or_else(|| invalid("extent"))?;
             while pos < end && index < count {
                 if progress.is_cancelled() {
                     return Ok(None);
