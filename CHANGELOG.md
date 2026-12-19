@@ -4,38 +4,6 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
-
-### Added
-
-- MFT scan on Windows ([#1](https://github.com/PierrunoYT/heftmap/issues/1)): when run as
-  administrator, folders on NTFS drives are read directly from the volume's Master File Table,
-  like WizTree, instead of listing every directory. Sizes match a directory scan; the status bar
-  and `--report` say *from the MFT*. Without administrator rights, or on other file systems,
-  scans list folders as before.
-- Windows installer: `cargo packager --release` builds a per-user NSIS setup in
-  `target\installer`.
-
-### Fixed
-
-- MFT scan: a scan root that is not a folder falls back to listing at once instead of first
-  reading the whole volume's MFT.
-- MFT scan: a corrupt `$MFT` run list is reported as unreadable (and the scan falls back to
-  listing folders) instead of overflowing.
-- Files without a recorded modification time (no `$STANDARD_INFORMATION` in the MFT, or a zero
-  timestamp from Windows) show no date instead of 1970 or 1601, and no longer replace an older
-  pre-1970 date in a folder's *Last change* column.
-- Selecting a file in *Largest files* or the treemap while *Show files* is off now scrolls to and
-  highlights its folder in the tree table.
-- A declined or failed *Restart as administrator* reports the real Windows error (such as "The
-  operation was canceled by the user") instead of "os error 0".
-- Linux and macOS: symlinks are skipped before their metadata is read (one system call less per
-  symlink), and a corrupt block count can no longer overflow the allocated size.
-- Windows: network paths (`\\server\share`) and elevated relaunch arguments containing invalid
-  UTF-16 are passed on unchanged instead of being corrupted.
-- `heftmap --foo` reports an unknown option instead of opening the GUI on a folder named `--foo`;
-  `--version` prints the version; `heftmap --report --help` prints the help.
-
 ## [0.1.0] - 2026-11-17
 
 ### Added
@@ -79,3 +47,30 @@ All notable changes to this project are documented here. The format follows
   stay on the starting folder's file system.
 - README with logo, badges, quick links, a platform table, a report mode example and how sizes
   are counted. The GitHub repository has a description and topics.
+- MFT scan on Windows ([#1](https://github.com/PierrunoYT/heftmap/issues/1)): when run as
+  administrator, folders on NTFS drives are read directly from the volume's Master File Table,
+  like WizTree, instead of listing every directory. Sizes match a directory scan; the status bar
+  and `--report` say *from the MFT*. Without administrator rights, or on other file systems,
+  scans list folders as before.
+- Windows installer: `cargo packager --release` builds a per-user NSIS setup in
+  `target\installer`.
+
+### Fixed
+
+- MFT scan: a scan root that is not a folder falls back to listing at once instead of first
+  reading the whole volume's MFT.
+- MFT scan: a corrupt `$MFT` run list is reported as unreadable (and the scan falls back to
+  listing folders) instead of overflowing.
+- Files without a recorded modification time (no `$STANDARD_INFORMATION` in the MFT, or a zero
+  timestamp from Windows) show no date instead of 1970 or 1601, and no longer replace an older
+  pre-1970 date in a folder's *Last change* column.
+- Selecting a file in *Largest files* or the treemap while *Show files* is off now scrolls to and
+  highlights its folder in the tree table.
+- A declined or failed *Restart as administrator* reports the real Windows error (such as "The
+  operation was canceled by the user") instead of "os error 0".
+- Linux and macOS: symlinks are skipped before their metadata is read (one system call less per
+  symlink), and a corrupt block count can no longer overflow the allocated size.
+- Windows: network paths (`\\server\share`) and elevated relaunch arguments containing invalid
+  UTF-16 are passed on unchanged instead of being corrupted.
+- `heftmap --foo` reports an unknown option instead of opening the GUI on a folder named `--foo`;
+  `--version` prints the version; `heftmap --report --help` prints the help.
