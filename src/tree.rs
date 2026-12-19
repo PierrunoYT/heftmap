@@ -387,3 +387,104 @@ fn floor_char_boundary(s: &str, max: usize) -> usize {
     }
     (0..=max).rev().find(|&i| s.is_char_boundary(i)).unwrap_or(0)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn file<'a>(name: &'a str, size: u64, allocated: u64, mtime: i64) -> Entry<'a> {
+        Entry { name, size, allocated, mtime, is_dir: false, error: false }
+    }
+
+    fn dir(name: &str) -> Entry<'_> {
+        Entry { name, size: 0, allocated: 0, mtime: NO_TIME, is_dir: true, error: false }
+    }
+
+    /// root/{b.TXT, a/{x.txt}, .bashrc, Makefile, c.tar.gz}
+    fn sample() -> Tree {
+        let mut b = TreeBuilder::new(0, dir("root"));
+        let first = b.add_children(
+            ROOT,
+            [
+                file("b.TXT", 30, 4096, 300),
+                dir("a"),
+                file(".bashrc", 5, 0, 100),
+                file("Makefile", 10, 4096, 200),
+                file("c.tar.gz", 20, 8192, NO_TIME),
+            ],
+        );
+        let a = first + 1;
+        b.add_children(a, [file("x.txt", 1, 4096, 400)]);
+        b.finish_dir(a);
+        b.finish_dir(ROOT);
+        b.finish(PathBuf::from("root"), 0, Duration::ZERO)
+    }
+
+    fn order(tree: &Tree) -> Vec<&str> {
+        tree.children(ROOT).iter().map(|&c| tree.name(c)).collect()
+    }
+
+    fn find(tree: &Tree, name: &str) -> NodeId {
+        (0..tree.len() as NodeId).find(|&i| tree.name(i) == name).unwrap()
+    }
+
+    #[test]
+    fn aggregates_and_sorts_like_the_builder_promises() {
+        let mut tree = sample();
+        let root = tree.node(ROOT);
+        assert_eq!((root.size, root.allocated, root.files, root.dirs), (66, 20_480, 5, 1));
+        let a = tree.node(find(&tree, "a"));
+        assert_eq!(a.modified(), Some(UNIX_EPOCH + Duration::from_secs(400)), "newest below");
+        assert_eq!(tree.node(find(&tree, "c.tar.gz")).modified(), None);
+
+        // INITIAL_SORT, ties broken by name.
+        assert_eq!(order(&tree), ["c.tar.gz", "a", "b.TXT", "Makefile", ".bashrc"]);
+
+        let mut sorted = |key, descending| {
+            tree.sort_children(ROOT, key, descending);
+            order(&tree).join(" ")
+        };
+        assert_eq!(sorted(SortKey::Size, false), "a .bashrc Makefile c.tar.gz b.TXT");
+        assert_eq!(sorted(SortKey::Size, true), "b.TXT c.tar.gz Makefile .bashrc a");
+        assert_eq!(sorted(SortKey::Name, false), "a .bashrc b.TXT c.tar.gz Makefile", "case-insensitive");
+        assert_eq!(sorted(SortKey::Name, true), "a Makefile c.tar.gz b.TXT .bashrc", "folders first");
+        assert_eq!(sorted(SortKey::Modified, false), "c.tar.gz .bashrc Makefile b.TXT a", "unknown first");
+        assert_eq!(sorted(SortKey::Files, true), "a .bashrc b.TXT c.tar.gz Makefile", "ties by name");
+    }
+
+    #[test]
+    fn names_extensions_and_paths() {
+        let tree = sample();
+        let ext = |name| tree.extension(find(&tree, name));
+        assert_eq!(ext("c.tar.gz"), Some("gz"));
+        assert_eq!(ext("b.TXT"), Some("TXT"));
+        assert_eq!(ext(".bashrc"), None, "dotfile");
+        assert_eq!(ext("Makefile"), None);
+        assert_eq!(ext("a"), None, "folder");
+        let x = find(&tree, "x.txt");
+        assert_eq!(tree.path(x), PathBuf::from("root").join("a").join("x.txt"));
+        assert_eq!(tree.dir_of(x), find(&tree, "a"));
+        assert_eq!(tree.dir_of(find(&tree, "a")), find(&tree, "a"));
+    }
+
+    #[test]
+    fn subtree_stats_by_type_and_size() {
+        let tree = sample();
+        let stats = tree.subtree_stats(ROOT, 1);
+        let exts: Vec<_> = stats.extensions.iter().map(|e| (e.ext.as_str(), e.bytes, e.files)).collect();
+        // Case-folded, by allocated bytes then name; extensionless and dotfiles share "".
+        assert_eq!(exts, [("gz", 8192, 1), ("txt", 8192, 2), ("", 4096, 2)]);
+        assert_eq!(stats.largest, [find(&tree, "c.tar.gz")]);
+
+        assert!(tree.subtree_stats(ROOT, 0).largest.is_empty());
+        let x = find(&tree, "x.txt");
+        let one = tree.subtree_stats(x, 10);
+        assert_eq!((one.extensions.len(), one.largest.as_slice()), (1, [x].as_slice()), "a file on its own");
+    }
+
+    #[test]
+    fn long_names_are_cut_on_a_char_boundary() {
+        assert_eq!(floor_char_boundary("aé", 2), 1);
+        assert_eq!(floor_char_boundary("abc", 5), 3);
+    }
+}
