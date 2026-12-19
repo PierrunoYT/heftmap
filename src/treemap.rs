@@ -75,7 +75,8 @@ impl Treemap {
                 _ => None,
             };
             if let Some(label) = label {
-                painter.with_clip_rect(r.shrink(1.0)).text(
+                // Intersected, so labels never draw outside the painter's own clip.
+                painter.with_clip_rect(r.shrink(1.0).intersect(painter.clip_rect())).text(
                     r.min + vec2(4.0, 1.0),
                     Align2::LEFT_TOP,
                     label,
